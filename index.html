@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kuraiya Defaton — AI &amp; n8n Automation Engineer Portfolio</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131722;
+      --canvas: #161a24;
+      --border: #252c3d;
+      --text: #edf2f7;
+      --muted: #9aa5b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --gold: #d4a373;
+      --green: #34d399;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 36px 20px 80px;
+    }
+    .container { max-width: 1020px; margin: 0 auto; }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 30px 32px;
+      margin-bottom: 32px;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+      letter-spacing: 0.03em;
+    }
+    h1 { font-size: 28px; margin-bottom: 8px; }
+    .bio { color: var(--muted); max-width: 780px; margin-bottom: 20px; font-size: 15px; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: #0f131d;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn.primary { background: var(--accent); color: #06131f; border-color: var(--accent); }
+
+    h2 { font-size: 20px; margin-bottom: 18px; color: #f8fafc; }
+    .grid { display: grid; gap: 28px; }
+
+    /* Pond-style Architecture Card */
+    .arch-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 28px;
+    }
+    .arch-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .arch-title { font-size: 20px; font-weight: 700; color: #f9fafb; margin-bottom: 4px; }
+    .arch-sub { font-size: 14px; color: var(--muted); }
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      border: 1px solid rgba(212, 163, 115, 0.35);
+      background: rgba(212, 163, 115, 0.08);
+      padding: 5px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Dotted n8n Canvas Frame */
+    .canvas-wrap {
+      background-color: var(--canvas);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+      background-size: 18px 18px;
+      border: 1px solid #232a3a;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 18px;
+      overflow-x: auto;
+    }
+    .canvas-wrap svg { width: 100%; min-width: 760px; height: auto; display: block; }
+
+    /* How It Works */
+    .how-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 10px;
+    }
+    .steps { list-style: none; display: grid; gap: 8px; margin-bottom: 16px; }
+    .steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
+      color: #d5dce6;
+    }
+    .step-num {
+      flex: 0 0 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1px solid rgba(212, 163, 115, 0.45);
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .outcome-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+    }
+    .outcome-text { color: var(--muted); }
+    .outcome-text strong { color: #f8fafc; }
+    .card-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    footer {
+      margin-top: 44px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">AI &amp; n8n Automation Engineer · Indonesia (GMT+7)</span>
+      <h1>Kuraiya Defaton</h1>
+      <p class="bio">
+        Independent automation engineer focused on production-ready <strong>n8n 2.x</strong> workflows,
+        stateful AI assistants, PostgreSQL concurrency locking, and resilient CRM/webhook integrations
+        for small business operations.
+      </p>
+      <div class="links">
+        <a class="btn primary" href="https://github.com/loemoge9000/n8n-automation-portfolio" target="_blank" rel="noopener">GitHub Repository</a>
+        <a class="btn" href="https://community.n8n.io/u/ksoeja1" target="_blank" rel="noopener">n8n Community Profile</a>
+        <a class="btn" href="mailto:ksoeja1@gmail.com">ksoeja1@gmail.com</a>
+      </div>
+    </header>
+
+    <h2>Selected Architecture Blueprints</h2>
+    <div class="grid">
+
+      <!-- PROJECT 1: Stateful Booking Engine V5 -->
+      <article class="arch-card">
+        <div class="arch-top">
+          <div>
+            <div class="arch-title">n8n Stateful Booking Engine &amp; CRM Sync, Zero Duplicates</div>
+            <div class="arch-sub">Dual-channel (Telegram + Webhook) engine locking slots atomically in PostgreSQL with live conflict recovery.</div>
+          </div>
+          <span class="pill">47 Nodes · Public Code</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <svg viewBox="0 0 920 265" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stateful Booking Engine Architecture">
+            <defs>
+              <marker id="arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c879c" />
+              </marker>
+            </defs>
+            <!-- Stage Boxes -->
+            <rect x="14" y="14" width="235" height="236" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="26" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">01 · DUAL INTAKE</text>
+
+            <rect x="268" y="14" width="335" height="236" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="280" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">02 · POSTGRES LOCK + CRM</text>
+
+            <rect x="622" y="14" width="284" height="236" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="634" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">03 · RECOVERY &amp; SAFETY</text>
+
+            <!-- Connectors -->
+            <path d="M 102 128 C 128 128, 134 78, 160 78" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr1)" />
+            <path d="M 216 78 C 254 78, 266 178, 302 178" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr1)" />
+            <path d="M 358 178 C 392 178, 396 78, 428 78" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr1)" />
+            <path d="M 484 78 C 506 78, 508 178, 530 178" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr1)" />
+            <path d="M 586 178 C 618 178, 626 78, 656 78" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr1)" />
+            <path d="M 712 78 C 742 78, 746 178, 774 178" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr1)" />
+
+            <!-- Node 1: Trigger -->
+            <rect x="46" y="100" width="56" height="56" rx="12" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5" />
+            <text x="74" y="135" text-anchor="middle" font-size="22">✈️</text>
+            <text x="74" y="176" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Booking intake</text>
+            <text x="74" y="193" text-anchor="middle" fill="#94a3b8" font-size="11">Telegram or</text>
+            <text x="74" y="207" text-anchor="middle" fill="#94a3b8" font-size="11">Webhook trigger</text>
+
+            <!-- Node 2: Save State -->
+            <rect x="160" y="50" width="56" height="56" rx="12" fill="#f8fafc" stroke="#ec4899" stroke-width="2.5" />
+            <text x="188" y="85" text-anchor="middle" font-size="22">🔀</text>
+            <text x="188" y="124" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Save session</text>
+            <text x="188" y="140" text-anchor="middle" fill="#94a3b8" font-size="11">Normalize + upsert</text>
+            <text x="188" y="154" text-anchor="middle" fill="#94a3b8" font-size="11">state &amp; /cancel</text>
+
+            <!-- Node 3: Postgres Lock -->
+            <rect x="302" y="150" width="56" height="56" rx="12" fill="#f8fafc" stroke="#60a5fa" stroke-width="2.5" />
+            <text x="330" y="185" text-anchor="middle" font-size="22">🗄️</text>
+            <text x="330" y="224" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Atomic lock</text>
+            <text x="330" y="240" text-anchor="middle" fill="#94a3b8" font-size="11">btree_gist check</text>
+
+            <!-- Node 4: Route Outcome -->
+            <rect x="428" y="50" width="56" height="56" rx="12" fill="#f8fafc" stroke="#c084fc" stroke-width="2.5" />
+            <text x="456" y="85" text-anchor="middle" font-size="22">🧭</text>
+            <text x="456" y="124" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Route outcome</text>
+            <text x="456" y="140" text-anchor="middle" fill="#94a3b8" font-size="11">Confirm or conflict</text>
+
+            <!-- Green Conflict Badge -->
+            <rect x="380" y="147" width="144" height="22" rx="11" fill="#133829" stroke="#22c55e" stroke-width="1" />
+            <text x="452" y="162" text-anchor="middle" fill="#86efac" font-size="10.5" font-weight="600">23P01 → 3 open slots</text>
+
+            <!-- Node 5: CRM Sync -->
+            <rect x="530" y="150" width="56" height="56" rx="12" fill="#f8fafc" stroke="#a855f7" stroke-width="2.5" />
+            <text x="558" y="185" text-anchor="middle" font-size="22">📇</text>
+            <text x="558" y="224" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">HubSpot sync</text>
+            <text x="558" y="240" text-anchor="middle" fill="#94a3b8" font-size="11">Contact + Deal</text>
+
+            <!-- Node 6: Self-Conflict / Recovery -->
+            <rect x="656" y="50" width="56" height="56" rx="12" fill="#f8fafc" stroke="#22c55e" stroke-width="2.5" />
+            <text x="684" y="85" text-anchor="middle" font-size="22">🛡️</text>
+            <text x="684" y="124" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Self-conflict</text>
+            <text x="684" y="140" text-anchor="middle" fill="#94a3b8" font-size="11">Double-tap 200 or</text>
+            <text x="684" y="154" text-anchor="middle" fill="#94a3b8" font-size="11">409 / inline buttons</text>
+
+            <!-- Node 7: Admin Alert -->
+            <rect x="774" y="150" width="56" height="56" rx="12" fill="#f8fafc" stroke="#f59e0b" stroke-width="2.5" />
+            <text x="802" y="185" text-anchor="middle" font-size="22">🔔</text>
+            <text x="802" y="224" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Failover alert</text>
+            <text x="802" y="240" text-anchor="middle" fill="#94a3b8" font-size="11">Error Trigger + flag</text>
+          </svg>
+        </div>
+
+        <div class="how-label">How It Works</div>
+        <ol class="steps">
+          <li><span class="step-num">1</span><span>Every Telegram or Webhook request saves session state and checks <code>/cancel</code> before touching the lock table.</span></li>
+          <li><span class="step-num">2</span><span>PostgreSQL <code>btree_gist</code> exclusion constraint blocks overlapping bookings while ignoring soft-cancelled rows (<code>WHERE status &lt;&gt; 'cancelled'</code>); conflicts push 3 live open slots.</span></li>
+          <li><span class="step-num">3</span><span>Confirmed slots sync HubSpot Contact + linked Deal; if HubSpot fails, Postgres flags retry, alerts admin, and still confirms the customer's locked slot.</span></li>
+        </ol>
+
+        <div class="outcome-bar">
+          <div class="outcome-text"><strong>Business outcome:</strong> Zero double bookings, zero stale-button taps, and resilient CRM sync.</div>
+          <div class="card-links">
+            <a class="btn" href="https://github.com/loemoge9000/n8n-automation-portfolio/blob/main/projects/stateful-booking-engine-v5/README.md" target="_blank" rel="noopener">Docs</a>
+            <a class="btn" href="https://github.com/loemoge9000/n8n-automation-portfolio/blob/main/projects/stateful-booking-engine-v5/schema.sql" target="_blank" rel="noopener">SQL Schema</a>
+            <a class="btn primary" href="https://github.com/loemoge9000/n8n-automation-portfolio/blob/main/projects/stateful-booking-engine-v5/workflow-stateful-booking-v5.json" target="_blank" rel="noopener">Workflow JSON</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- PROJECT 2: AI Dental Receptionist & Staff Handoff -->
+      <article class="arch-card">
+        <div class="arch-top">
+          <div>
+            <div class="arch-title">AI Clinic Receptionist &amp; Live Human Staff Handoff</div>
+            <div class="arch-sub">Two-workflow stateful AI assistant with RAG knowledge, emergency routing, and instant staff takeover.</div>
+          </div>
+          <span class="pill">74 Nodes · Private Blueprint</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <svg viewBox="0 0 920 245" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AI Receptionist Architecture">
+            <defs>
+              <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c879c" />
+              </marker>
+            </defs>
+            <rect x="14" y="14" width="265" height="216" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="26" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">01 · PATIENT INTAKE</text>
+
+            <rect x="298" y="14" width="315" height="216" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="310" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">02 · AI BRAIN + GUARDRAILS</text>
+
+            <rect x="632" y="14" width="274" height="216" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="644" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">03 · STAFF HANDOFF</text>
+
+            <path d="M 114 114 L 180 114" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr2)" />
+            <path d="M 236 114 C 276 114, 294 84, 336 84" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr2)" />
+            <path d="M 392 84 C 432 84, 444 150, 488 150" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr2)" />
+            <path d="M 544 150 C 594 150, 618 84, 668 84" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr2)" />
+            <path d="M 724 84 C 760 84, 766 150, 800 150" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr2)" />
+
+            <rect x="58" y="86" width="56" height="56" rx="12" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5" />
+            <text x="86" y="121" text-anchor="middle" font-size="22">💬</text>
+            <text x="86" y="162" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Patient message</text>
+            <text x="86" y="178" text-anchor="middle" fill="#94a3b8" font-size="11">WA / Web / Telegram</text>
+
+            <rect x="180" y="86" width="56" height="56" rx="12" fill="#f8fafc" stroke="#ec4899" stroke-width="2.5" />
+            <text x="208" y="121" text-anchor="middle" font-size="22">🧠</text>
+            <text x="208" y="162" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Memory check</text>
+            <text x="208" y="178" text-anchor="middle" fill="#94a3b8" font-size="11">New vs returning</text>
+
+            <rect x="336" y="56" width="56" height="56" rx="12" fill="#f8fafc" stroke="#a855f7" stroke-width="2.5" />
+            <text x="364" y="91" text-anchor="middle" font-size="22">📚</text>
+            <text x="364" y="130" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">RAG + Intent</text>
+            <text x="364" y="146" text-anchor="middle" fill="#94a3b8" font-size="11">Prompt-shield &amp; FAQ</text>
+
+            <rect x="488" y="122" width="56" height="56" rx="12" fill="#f8fafc" stroke="#60a5fa" stroke-width="2.5" />
+            <text x="516" y="157" text-anchor="middle" font-size="22">📅</text>
+            <text x="516" y="196" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Booking / H-1</text>
+            <text x="516" y="212" text-anchor="middle" fill="#94a3b8" font-size="11">Schedule &amp; reminder</text>
+
+            <rect x="668" y="56" width="56" height="56" rx="12" fill="#f8fafc" stroke="#f59e0b" stroke-width="2.5" />
+            <text x="696" y="91" text-anchor="middle" font-size="22">🚨</text>
+            <text x="696" y="130" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Pause AI</text>
+            <text x="696" y="146" text-anchor="middle" fill="#94a3b8" font-size="11">Urgent / human flag</text>
+
+            <rect x="800" y="122" width="56" height="56" rx="12" fill="#f8fafc" stroke="#22c55e" stroke-width="2.5" />
+            <text x="828" y="157" text-anchor="middle" font-size="22">👩‍⚕️</text>
+            <text x="828" y="196" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Staff console</text>
+            <text x="828" y="212" text-anchor="middle" fill="#94a3b8" font-size="11">30-node handoff</text>
+          </svg>
+        </div>
+
+        <div class="how-label">How It Works</div>
+        <ol class="steps">
+          <li><span class="step-num">1</span><span>44-node AI brain identifies returning patients, applies prompt-injection guardrails, and answers clinic FAQs via RAG.</span></li>
+          <li><span class="step-num">2</span><span>Handles appointment booking and H-1 reminders automatically while logging state per phone/chat session.</span></li>
+          <li><span class="step-num">3</span><span>30-node Staff Engine pauses AI replies immediately whenever a human agent takes over or an emergency keyword triggers.</span></li>
+        </ol>
+
+        <div class="outcome-bar">
+          <div class="outcome-text"><strong>Business outcome:</strong> 24/7 after-hours lead capture with zero AI-vs-human reply collisions.</div>
+          <span style="font-size: 12.5px; color: var(--muted);">Walkthrough available on interview</span>
+        </div>
+      </article>
+
+      <!-- PROJECT 3: Gumroad Revenue Ops -->
+      <article class="arch-card">
+        <div class="arch-top">
+          <div>
+            <div class="arch-title">Gumroad Revenue Ops &amp; VIP LTV Alert Engine</div>
+            <div class="arch-sub">Idempotent payment webhook ingestion with refund filtering, LTV aggregation, and VIP alerts.</div>
+          </div>
+          <span class="pill">28 Nodes · Public Code</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gumroad Revenue Ops Architecture">
+            <defs>
+              <marker id="arr3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c879c" />
+              </marker>
+            </defs>
+            <rect x="14" y="14" width="275" height="192" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="26" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">01 · SALE INGEST + DEDUP</text>
+
+            <rect x="308" y="14" width="290" height="192" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="320" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">02 · LTV &amp; REFUND LOGIC</text>
+
+            <rect x="616" y="14" width="290" height="192" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="628" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">03 · SYNC &amp; VIP ALERTS</text>
+
+            <path d="M 114 102 L 186 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 242 102 L 352 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 408 102 L 492 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 548 102 L 664 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 720 102 L 798 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr3)" />
+
+            <rect x="58" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#ec4899" stroke-width="2.5" />
+            <text x="86" y="109" text-anchor="middle" font-size="22">💳</text>
+            <text x="86" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Gumroad ping</text>
+            <text x="86" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Webhook + cron</text>
+
+            <rect x="186" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5" />
+            <text x="214" y="109" text-anchor="middle" font-size="22">🔑</text>
+            <text x="214" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">sale_id guard</text>
+            <text x="214" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Idempotent check</text>
+
+            <rect x="352" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#f59e0b" stroke-width="2.5" />
+            <text x="380" y="109" text-anchor="middle" font-size="22">⚖️</text>
+            <text x="380" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Refund filter</text>
+            <text x="380" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Net revenue only</text>
+
+            <rect x="492" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#a855f7" stroke-width="2.5" />
+            <text x="520" y="109" text-anchor="middle" font-size="22">📈</text>
+            <text x="520" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">LTV rollup</text>
+            <text x="520" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Repeat buyer sum</text>
+
+            <rect x="664" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#60a5fa" stroke-width="2.5" />
+            <text x="692" y="109" text-anchor="middle" font-size="22">📊</text>
+            <text x="692" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">CRM / Ledger</text>
+            <text x="692" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Clean upsert</text>
+
+            <rect x="798" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#22c55e" stroke-width="2.5" />
+            <text x="826" y="109" text-anchor="middle" font-size="22">🚀</text>
+            <text x="826" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">VIP alert</text>
+            <text x="826" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">High-LTV notify</text>
+          </svg>
+        </div>
+
+        <div class="how-label">How It Works</div>
+        <ol class="steps">
+          <li><span class="step-num">1</span><span>Deduplicates incoming Gumroad sale pings by <code>sale_id</code> so webhook retries never inflate revenue numbers.</span></li>
+          <li><span class="step-num">2</span><span>Separates refunds and recalculates cumulative customer LTV across repeat digital product orders.</span></li>
+          <li><span class="step-num">3</span><span>Updates CRM records cleanly and dispatches structured VIP alerts when buyers cross revenue thresholds.</span></li>
+        </ol>
+
+        <div class="outcome-bar">
+          <div class="outcome-text"><strong>Business outcome:</strong> Accurate revenue ledger and instant visibility into repeat VIP customers.</div>
+          <div class="card-links">
+            <a class="btn primary" href="https://github.com/loemoge9000/n8n-automation-portfolio/blob/main/projects/gumroad-revenue-ops/gumroad-revenue-ops-ltv-alerts-n8n.json" target="_blank" rel="noopener">Sanitized Workflow JSON</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- PROJECT 4: Multi-Channel Modular Connector & Watchdog -->
+      <article class="arch-card">
+        <div class="arch-top">
+          <div>
+            <div class="arch-title">Multi-Channel Modular Connector &amp; Health Watchdog</div>
+            <div class="arch-sub">Reusable adapter layer unifying WhatsApp, Telegram, and Web payloads with anti-duplicate guards.</div>
+          </div>
+          <span class="pill">20 Nodes · Private Blueprint</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Multi-Channel Connector Architecture">
+            <defs>
+              <marker id="arr4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c879c" />
+              </marker>
+            </defs>
+            <rect x="14" y="14" width="285" height="192" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="26" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">01 · VERIFY &amp; NORMALIZE</text>
+
+            <rect x="318" y="14" width="280" height="192" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="330" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">02 · DEDUP &amp; ROUTE</text>
+
+            <rect x="616" y="14" width="290" height="192" rx="10" fill="none" stroke="#313a4f" stroke-dasharray="4 4" />
+            <text x="628" y="34" fill="#7c879c" font-size="11" font-weight="600" letter-spacing="1.4">03 · WATCHDOG MONITOR</text>
+
+            <path d="M 114 102 L 190 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr4)" />
+            <path d="M 246 102 L 358 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr4)" />
+            <path d="M 414 102 L 494 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr4)" />
+            <path d="M 550 102 L 664 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr4)" />
+            <path d="M 720 102 L 798 102" fill="none" stroke="#6b778d" stroke-width="1.8" marker-end="url(#arr4)" />
+
+            <rect x="58" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5" />
+            <text x="86" y="109" text-anchor="middle" font-size="22">🔐</text>
+            <text x="86" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Signature gate</text>
+            <text x="86" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">HMAC / header auth</text>
+
+            <rect x="190" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#ec4899" stroke-width="2.5" />
+            <text x="218" y="109" text-anchor="middle" font-size="22">🧩</text>
+            <text x="218" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Unified schema</text>
+            <text x="218" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">WA + TG + Web</text>
+
+            <rect x="358" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#a855f7" stroke-width="2.5" />
+            <text x="386" y="109" text-anchor="middle" font-size="22">🛑</text>
+            <text x="386" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Anti-duplicate</text>
+            <text x="386" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Retry drop guard</text>
+
+            <rect x="494" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#60a5fa" stroke-width="2.5" />
+            <text x="522" y="109" text-anchor="middle" font-size="22">⚡</text>
+            <text x="522" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Core engine</text>
+            <text x="522" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Sub-workflow call</text>
+
+            <rect x="664" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#22c55e" stroke-width="2.5" />
+            <text x="692" y="109" text-anchor="middle" font-size="22">📤</text>
+            <text x="692" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Channel format</text>
+            <text x="692" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Native reply out</text>
+
+            <rect x="798" y="74" width="56" height="56" rx="12" fill="#f8fafc" stroke="#f59e0b" stroke-width="2.5" />
+            <text x="826" y="109" text-anchor="middle" font-size="22">🩺</text>
+            <text x="826" y="150" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Watchdog</text>
+            <text x="826" y="166" text-anchor="middle" fill="#94a3b8" font-size="11">Stuck queue alert</text>
+          </svg>
+        </div>
+
+        <div class="how-label">How It Works</div>
+        <ol class="steps">
+          <li><span class="step-num">1</span><span>Verifies channel signatures and normalizes WhatsApp, Telegram, and Web payloads into one standard envelope.</span></li>
+          <li><span class="step-num">2</span><span>Blocks duplicate webhook retries before invoking downstream business sub-workflows.</span></li>
+          <li><span class="step-num">3</span><span>Scheduled watchdog checks pending outbox items and alerts operators before silent delivery drops accumulate.</span></li>
+        </ol>
+
+        <div class="outcome-bar">
+          <div class="outcome-text"><strong>Business outcome:</strong> Add new messaging channels without duplicating core workflow logic.</div>
+          <span style="font-size: 12.5px; color: var(--muted);">Walkthrough available on interview</span>
+        </div>
+      </article>
+
+    </div>
+
+    <footer>
+      Kuraiya Defaton · Independent AI &amp; n8n Automation Engineer · <a href="mailto:ksoeja1@gmail.com" style="color: var(--accent);">ksoeja1@gmail.com</a>
+    </footer>
+  </div>
+</body>
+</html>

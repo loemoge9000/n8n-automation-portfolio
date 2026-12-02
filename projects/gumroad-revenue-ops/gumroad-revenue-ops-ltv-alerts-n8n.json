@@ -1,0 +1,1058 @@
+{
+  "name": "Automate Gumroad Revenue Ops: Sales, Refunds, Customer LTV in Airtable & Alerts",
+  "nodes": [
+    {
+      "id": "c0a70716-b0a9-5f52-aa08-18f43fb80a16",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        -140
+      ],
+      "parameters": {
+        "content": "## Automate Gumroad Revenue Ops: Sales, Refunds, Customer LTV in Airtable & Alerts\n1. **Dual-Layer Ingestion:** Real-time Gumroad Ping + Hourly API Reconciliation (zero lost webhooks).\n2. **Relational Airtable (`Sales` + `Customers`):** Full lifecycle (New Sale / Refund / Subscription Cancelled) + automatic Order Count, LTV & Segment (`New / Repeat / VIP / Refunded`).\n3. **Actionable Automations:** Priority Refund Alerts, Segment Onboarding Emails, VIP Deal Alerts, Daily AI Executive Recap (with deterministic fallback), and Global Error Trigger.",
+        "width": 1480,
+        "height": 140,
+        "color": 5
+      }
+    },
+    {
+      "id": "b273e60a-94c0-5868-8c51-a57dcd12c4a1",
+      "name": "Room 1 — Ingestion & Lifecycle",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        40
+      ],
+      "parameters": {
+        "content": "### ROOM 1 — Dual-Layer Ingestion & Transaction Lifecycle\nReal-time webhook + hourly backfill -> unified schema -> strict validation (`stopAndError` on invalid pings).",
+        "width": 1080,
+        "height": 400,
+        "color": 4
+      }
+    },
+    {
+      "id": "1af0a42b-088d-508f-9479-7ac08608e45f",
+      "name": "Room 2 — Relational Airtable & LTV",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        40
+      ],
+      "parameters": {
+        "content": "### ROOM 2 — Relational Airtable (`Sales` + `Customers`)\nIdempotent upsert by Sale ID -> query buyer history -> calculate Order Count, Net LTV & Segment (`New / Repeat / VIP / Refunded`).",
+        "width": 1060,
+        "height": 400,
+        "color": 3
+      }
+    },
+    {
+      "id": "2818c64c-2d75-5cf7-b216-2c2de0fa8f67",
+      "name": "Room 3 — Alerts, Onboarding & Daily AI Recap",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        490
+      ],
+      "parameters": {
+        "content": "### ROOM 3 — Actionable Alerts, Segment Emails & Daily AI Executive Recap\nRoutes Refunds -> Priority Owner Alert; Paid -> Segment Email (+ High-Value VIP Alert); Daily 08:00 -> AI Briefing with safe fallback.",
+        "width": 2180,
+        "height": 470,
+        "color": 6
+      }
+    },
+    {
+      "id": "fe1dfa4b-9257-5aa6-aa42-4bfb785b50dc",
+      "name": "Room 4 — Global Error Handler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        1000
+      ],
+      "parameters": {
+        "content": "### ROOM 4 — Global Error Trigger & Failure Alerts\nCaptures runtime crashes across all rooms and emails structured diagnostics with automatic retry.",
+        "width": 1080,
+        "height": 230,
+        "color": 1
+      }
+    },
+    {
+      "id": "9e1c8599-04d8-5d04-aeef-eaed12bdd0c9",
+      "name": "Gumroad Ping Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        100,
+        140
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gumroad-revenue-ops",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "sample-gumroad-revenue-ops-ping"
+    },
+    {
+      "id": "4150851d-b52b-58e9-afdb-13d86a3ed14d",
+      "name": "Fetch Sale Details (Gumroad API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        340,
+        140
+      ],
+      "parameters": {
+        "url": "=https://api.gumroad.com/v2/sales/{{ $json.body?.sale_id || $json.sale_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "YOUR_GUMROAD_CREDENTIAL_ID",
+          "name": "Replace with your Gumroad Access Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "999804e0-dbac-5a9a-826f-2083e756e28c",
+      "name": "Hourly Reconciliation Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        100,
+        310
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6d08989f-03c0-5447-85b6-e659a1268ec4",
+      "name": "List Recent Sales (Gumroad API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        340,
+        310
+      ],
+      "parameters": {
+        "url": "https://api.gumroad.com/v2/sales",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "after",
+              "value": "={{ $now.minus({ hours: 2 }).toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "YOUR_GUMROAD_CREDENTIAL_ID",
+          "name": "Replace with your Gumroad Access Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "a5421026-b6fd-502b-8a17-a270832eb15e",
+      "name": "Split Reconciled Sales",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        310
+      ],
+      "parameters": {
+        "jsCode": "const sales = Array.isArray($json.sales) ? $json.sales : [];\nreturn sales.map((s) => ({ json: { ...s, _reconciled: true } }));"
+      }
+    },
+    {
+      "id": "e237a4d5-7f77-5797-a118-6d02845faa4b",
+      "name": "Normalize Transaction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Normalize real-time Gumroad Ping OR hourly API reconciliation payload into a unified schema\nconst out = [];\nfor (const item of $input.all()) {\n  const raw = item.json?.body ?? item.json ?? {};\n  const sale = raw.sale && typeof raw.sale === 'object' ? raw.sale : raw;\n  const saleId = String(sale.sale_id || sale.id || '').trim();\n  const email = String(sale.email || sale.purchaser_email || '').trim().toLowerCase();\n  if (!saleId || !email) continue;\n\n  const grossCents = Number(sale.price ?? sale.amount ?? 0);\n  const gross = Number.isFinite(grossCents) ? Math.round(grossCents) / 100 : 0;\n  const isRefund = Boolean(sale.refunded || sale.disputed || String(raw.resource_name || '').includes('refund') || String(raw.resource_name || '').includes('dispute'));\n  const isCancelled = Boolean(sale.cancelled || sale.subscription_ended_at || String(raw.resource_name || '').includes('cancellation'));\n\n  let eventType = 'new_sale';\n  let status = 'Paid';\n  let refundAmount = 0;\n  if (isRefund) {\n    eventType = 'refund_dispute';\n    status = sale.disputed ? 'Disputed' : 'Refunded';\n    refundAmount = gross;\n  } else if (isCancelled) {\n    eventType = 'subscription_cancelled';\n    status = 'Cancelled';\n  }\n  const netRevenue = Math.max(0, Number((gross - refundAmount).toFixed(2)));\n\n  out.push({\n    json: {\n      sale_id: saleId,\n      email,\n      customer_name: String(sale.full_name || sale.purchaser_name || email.split('@')[0]).trim(),\n      product_name: String(sale.product_name || 'Digital Product').trim(),\n      currency: String(sale.currency || 'USD').toUpperCase(),\n      gross_amount: gross,\n      refund_amount: refundAmount,\n      net_revenue: netRevenue,\n      event_type: eventType,\n      status,\n      source: raw._reconciled ? 'hourly_reconciliation' : 'realtime_ping',\n      occurred_at: String(sale.sale_timestamp || sale.created_at || new Date().toISOString()),\n    },\n  });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "a213a6af-8839-52bc-b23d-717ce11b1fd1",
+      "name": "Valid Sale ID & Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.sale_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "@",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "73b699de-fefc-5bc5-96d5-15d01a87a39b",
+      "name": "Stop: Invalid Payload",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        370
+      ],
+      "parameters": {
+        "errorMessage": "Gumroad payload missing valid sale_id or customer email"
+      }
+    },
+    {
+      "id": "7f9d45fc-61ae-54e2-bbc2-1ac277000e1b",
+      "name": "Upsert Sales Table (Airtable)",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1220,
+        220
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "base": {
+          "mode": "id",
+          "value": "appYOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "mode": "id",
+          "value": "tblYOUR_SALES_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "sale_id"
+          ],
+          "value": {
+            "sale_id": "={{ $json.sale_id }}",
+            "email": "={{ $json.email }}",
+            "product_name": "={{ $json.product_name }}",
+            "gross_amount": "={{ $json.gross_amount }}",
+            "refund_amount": "={{ $json.refund_amount }}",
+            "net_revenue": "={{ $json.net_revenue }}",
+            "status": "={{ $json.status }}",
+            "source": "={{ $json.source }}",
+            "occurred_at": "={{ $json.occurred_at }}"
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YOUR_AIRTABLE_CREDENTIAL_ID",
+          "name": "Replace with your Airtable PAT"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "a39ee0bf-2074-56bf-9f2b-36da0be8e862",
+      "name": "Lookup Customer Sales History",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1460,
+        220
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "mode": "id",
+          "value": "appYOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "mode": "id",
+          "value": "tblYOUR_SALES_TABLE_ID"
+        },
+        "filterByFormula": "={email}='{{ $json.email }}'"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YOUR_AIRTABLE_CREDENTIAL_ID",
+          "name": "Replace with your Airtable PAT"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "30a1b77b-efcf-5ab3-a740-3a4f33dda7a9",
+      "name": "Compute Order Count, LTV & Segment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Compute Customer Order Count, Lifetime Value (LTV), and Segment (New / Repeat / VIP / Refunded)\nconst cur = $('Normalize Transaction').first().json;\nconst existing = $input.all().map((i) => i.json).filter((r) => r && r.sale_id);\n\n// Merge current transaction idempotently by sale_id\nconst byId = new Map();\nfor (const row of existing) byId.set(String(row.sale_id), row);\nbyId.set(String(cur.sale_id), {\n  sale_id: cur.sale_id,\n  net_revenue: cur.net_revenue,\n  status: cur.status,\n});\n\nconst allSales = Array.from(byId.values());\nconst paidSales = allSales.filter((s) => s.status === 'Paid');\nconst refundedSales = allSales.filter((s) => s.status === 'Refunded' || s.status === 'Disputed');\nconst orderCount = paidSales.length;\nconst ltv = Number(allSales.reduce((acc, s) => acc + (Number(s.net_revenue) || 0), 0).toFixed(2));\n\nlet segment = 'New';\nif (cur.event_type === 'refund_dispute' && orderCount === 0) segment = 'Refunded';\nelse if (ltv >= 200 || orderCount >= 3) segment = 'VIP';\nelse if (orderCount >= 2) segment = 'Repeat';\n\nreturn [{\n  json: {\n    ...cur,\n    order_count: orderCount,\n    refund_count: refundedSales.length,\n    customer_ltv: ltv,\n    customer_segment: segment,\n    is_high_value: cur.net_revenue >= 150 || segment === 'VIP',\n    updated_at: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "94d9420e-4869-5cac-b7c3-7a25a242d957",
+      "name": "Upsert Customers Table (Airtable)",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1960,
+        220
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "base": {
+          "mode": "id",
+          "value": "appYOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "mode": "id",
+          "value": "tblYOUR_CUSTOMERS_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "email"
+          ],
+          "value": {
+            "email": "={{ $json.email }}",
+            "customer_name": "={{ $json.customer_name }}",
+            "order_count": "={{ $json.order_count }}",
+            "refund_count": "={{ $json.refund_count }}",
+            "lifetime_value": "={{ $json.customer_ltv }}",
+            "segment": "={{ $json.customer_segment }}",
+            "last_event": "={{ $json.event_type }}",
+            "updated_at": "={{ $json.updated_at }}"
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YOUR_AIRTABLE_CREDENTIAL_ID",
+          "name": "Replace with your Airtable PAT"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "cc550d41-2c63-55fe-b840-e781e275e4d2",
+      "name": "Route by Lifecycle Event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        140,
+        620
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "new_sale",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "new_sale",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "refund_dispute",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "refund_dispute",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "subscription_cancelled",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "subscription_cancelled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "23e7c92f-3753-576e-a734-1dcbba2efe68",
+      "name": "Prepare Segment Email Copy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Build personalized onboarding/thank-you email copy based on Customer Segment (New / Repeat / VIP)\nconst d = $json;\nconst subjects = {\n  VIP: `VIP Thank You — Your ${d.product_name} Access & Priority Support`,\n  Repeat: `Welcome Back! Your ${d.product_name} Order is Ready`,\n  New: `Welcome! Getting Started with ${d.product_name}`,\n};\nconst intros = {\n  VIP: `Hi ${d.customer_name}, thank you for being one of our VIP customers (${d.order_count} orders, $${d.customer_ltv} lifetime value)!`,\n  Repeat: `Hi ${d.customer_name}, great to see you again (order #${d.order_count})!`,\n  New: `Hi ${d.customer_name}, welcome aboard and thank you for your first order!`,\n};\nreturn [{\n  json: {\n    ...d,\n    email_subject: subjects[d.customer_segment] || subjects.New,\n    email_body: `${intros[d.customer_segment] || intros.New}\\n\\nProduct: ${d.product_name}\\nAmount: ${d.currency} ${d.net_revenue}\\nOrder ID: ${d.sale_id}\\n\\nReply anytime if you need help getting started.`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "30934feb-0445-5b50-82bc-d34d7858ae3d",
+      "name": "Send Buyer Onboarding / VIP Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        680,
+        560
+      ],
+      "parameters": {
+        "fromEmail": "ops@example.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ $json.email_subject }}",
+        "text": "={{ $json.email_body }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Replace with your Email/SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f680a369-645f-5e9b-9708-0baccbf4aa4d",
+      "name": "High-Value / VIP Order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        940,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_high_value }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f2748950-843a-528f-affa-ce98fe37ad6d",
+      "name": "Send VIP Deal Alert (Owner)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        560
+      ],
+      "parameters": {
+        "fromEmail": "ops@example.com",
+        "toEmail": "owner@example.com",
+        "subject": "=[VIP ORDER] {{ $json.customer_name }} — ${{ $json.net_revenue }} (LTV ${{ $json.customer_ltv }})",
+        "text": "=Segment: {{ $json.customer_segment }}\nCustomer: {{ $json.customer_name }} ({{ $json.email }})\nProduct: {{ $json.product_name }}\nOrder Net: ${{ $json.net_revenue }} | Total LTV: ${{ $json.customer_ltv }} ({{ $json.order_count }} orders)"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Replace with your Email/SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "500a2fb3-e89c-5435-a2d8-71d9d84ad160",
+      "name": "Send Priority Refund / Dispute Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        420,
+        700
+      ],
+      "parameters": {
+        "fromEmail": "ops@example.com",
+        "toEmail": "owner@example.com",
+        "subject": "=[PRIORITY REFUND/DISPUTE] {{ $json.sale_id }} — ${{ $json.refund_amount }}",
+        "text": "=Status: {{ $json.status }}\nCustomer: {{ $json.customer_name }} ({{ $json.email }})\nProduct: {{ $json.product_name }}\nRefund Amount: ${{ $json.refund_amount }}\nUpdated Customer Segment: {{ $json.customer_segment }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Replace with your Email/SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e621b037-a65f-520e-9dfe-7a066fb10e2f",
+      "name": "Send Churn / Cancellation Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        420,
+        830
+      ],
+      "parameters": {
+        "fromEmail": "ops@example.com",
+        "toEmail": "owner@example.com",
+        "subject": "=[CHURN] Subscription Cancelled — {{ $json.customer_name }}",
+        "text": "=Customer: {{ $json.customer_name }} ({{ $json.email }})\nProduct: {{ $json.product_name }}\nLifetime Value: ${{ $json.customer_ltv }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Replace with your Email/SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "86795296-67c9-5f0a-a29c-d1e31b831c2c",
+      "name": "Daily 08:00 Recap Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1180,
+        820
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b74b2da8-5a9c-5073-873a-73c5aec2409b",
+      "name": "Read Sales Table for Daily Recap",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1400,
+        820
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "mode": "id",
+          "value": "appYOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "mode": "id",
+          "value": "tblYOUR_SALES_TABLE_ID"
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YOUR_AIRTABLE_CREDENTIAL_ID",
+          "name": "Replace with your Airtable PAT"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "0718aa04-6df0-5c04-ae61-ec51fe26d89c",
+      "name": "Aggregate 24h Revenue Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        820
+      ],
+      "parameters": {
+        "jsCode": "// Aggregate last 24h Sales metrics for the Daily Executive Revenue Briefing\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.sale_id);\nconst sinceMs = Date.now() - 24 * 3600 * 1000;\nconst recent = rows.filter((r) => {\n  const t = Date.parse(r.occurred_at || '');\n  return Number.isFinite(t) && t >= sinceMs;\n});\n\nlet gross = 0, refunds = 0, net = 0, paidCnt = 0, refundCnt = 0, cancelCnt = 0;\nconst byProduct = {};\nfor (const r of recent) {\n  gross += Number(r.gross_amount || 0);\n  refunds += Number(r.refund_amount || 0);\n  net += Number(r.net_revenue || 0);\n  if (r.status === 'Paid') paidCnt++;\n  else if (r.status === 'Refunded' || r.status === 'Disputed') refundCnt++;\n  else if (r.status === 'Cancelled') cancelCnt++;\n  const p = String(r.product_name || 'Other');\n  byProduct[p] = (byProduct[p] || 0) + Number(r.net_revenue || 0);\n}\nconst topProducts = Object.entries(byProduct)\n  .sort((a, b) => b[1] - a[1])\n  .slice(0, 5)\n  .map(([name, rev]) => `${name}: $${rev.toFixed(2)}`);\n\nreturn [{\n  json: {\n    date_utc: new Date().toISOString().slice(0, 10),\n    total_events: recent.length,\n    paid_orders: paidCnt,\n    refunds_count: refundCnt,\n    cancellations_count: cancelCnt,\n    gross_revenue: Number(gross.toFixed(2)),\n    refund_total: Number(refunds.toFixed(2)),\n    net_revenue: Number(net.toFixed(2)),\n    top_products: topProducts,\n    fallback_summary: `Daily Recap (${new Date().toISOString().slice(0, 10)}): ${paidCnt} paid orders, ${refundCnt} refunds, ${cancelCnt} cancellations. Gross $${gross.toFixed(2)} | Refunds $${refunds.toFixed(2)} | Net $${net.toFixed(2)}.`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "1c23a666-f442-5289-bf94-cb4cbc4b8d41",
+      "name": "Generate AI Executive Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        820
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Write a concise 4-bullet executive daily revenue briefing using ONLY these verified numbers (never invent figures): ' + JSON.stringify($json) }] }] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_LLM_API_CREDENTIAL_ID",
+          "name": "Replace with your Gemini/OpenAI Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "24105726-5e02-539a-ad63-52a0dc766671",
+      "name": "Merge AI Summary or Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        740
+      ],
+      "parameters": {
+        "jsCode": "// Use LLM summary if API succeeded; cleanly fall back to deterministic summary if LLM returned an error\nconst metrics = $('Aggregate 24h Revenue Metrics').first().json;\nconst llmResp = $json;\nconst aiText =\n  llmResp?.candidates?.[0]?.content?.parts?.[0]?.text ||\n  llmResp?.choices?.[0]?.message?.content ||\n  '';\nconst usedFallback = !aiText || Boolean(llmResp?.error);\nreturn [{\n  json: {\n    subject: `[Revenue Ops Daily Recap] ${metrics.date_utc} — Net $${metrics.net_revenue} (${metrics.paid_orders} orders)`,\n    body: `${usedFallback ? metrics.fallback_summary : aiText.trim()}\\n\\n---\\nVerified Numbers (Deterministic):\\n• Gross: $${metrics.gross_revenue}\\n• Refunds: $${metrics.refund_total} (${metrics.refunds_count})\\n• Net Revenue: $${metrics.net_revenue}\\n• Top Products: ${(metrics.top_products || []).join(', ') || 'None'}\\n• Summary Source: ${usedFallback ? 'Deterministic Fallback (LLM unavailable)' : 'AI Executive Summary'}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "c0516c92-de57-546b-b0bd-f91492c80819",
+      "name": "Send Daily Executive Recap Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2040,
+        890
+      ],
+      "parameters": {
+        "fromEmail": "ops@example.com",
+        "toEmail": "owner@example.com",
+        "subject": "={{ $json.subject }}",
+        "text": "={{ $json.body }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Replace with your Email/SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "168dd945-c288-5048-ac75-25776fae962f",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        140,
+        1100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f62f4d9c-e2bf-552a-8f68-e16cabb4b1f1",
+      "name": "Format Error Diagnostics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        1100
+      ],
+      "parameters": {
+        "jsCode": "const e = $json;\nreturn [{\n  json: {\n    subject: `[ALERT] Gumroad Revenue Ops Failure — ${e.execution?.lastNodeExecuted || 'Unknown Node'}`,\n    body: [\n      'Workflow: Automate Gumroad Revenue Ops',\n      `Execution ID: ${e.execution?.id || 'n/a'}`,\n      `Failing Node: ${e.execution?.lastNodeExecuted || 'n/a'}`,\n      `Error Message: ${e.execution?.error?.message || 'Unknown error'}`,\n      `Timestamp (UTC): ${new Date().toISOString()}`,\n    ].join('\\n'),\n  },\n}];"
+      }
+    },
+    {
+      "id": "3cbb80ef-16e9-5c53-ac54-b21b03045314",
+      "name": "Send Failure Alert Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        700,
+        1100
+      ],
+      "parameters": {
+        "fromEmail": "ops@example.com",
+        "toEmail": "alerts@example.com",
+        "subject": "={{ $json.subject }}",
+        "text": "={{ $json.body }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Replace with your Email/SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Gumroad Ping Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch Sale Details (Gumroad API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Sale Details (Gumroad API)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hourly Reconciliation Trigger": {
+      "main": [
+        [
+          {
+            "node": "List Recent Sales (Gumroad API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Recent Sales (Gumroad API)": {
+      "main": [
+        [
+          {
+            "node": "Split Reconciled Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Reconciled Sales": {
+      "main": [
+        [
+          {
+            "node": "Normalize Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Transaction": {
+      "main": [
+        [
+          {
+            "node": "Valid Sale ID & Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Sale ID & Email?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Sales Table (Airtable)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Invalid Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Sales Table (Airtable)": {
+      "main": [
+        [
+          {
+            "node": "Lookup Customer Sales History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Customer Sales History": {
+      "main": [
+        [
+          {
+            "node": "Compute Order Count, LTV & Segment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Order Count, LTV & Segment": {
+      "main": [
+        [
+          {
+            "node": "Upsert Customers Table (Airtable)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Customers Table (Airtable)": {
+      "main": [
+        [
+          {
+            "node": "Route by Lifecycle Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Lifecycle Event": {
+      "main": [
+        [
+          {
+            "node": "Prepare Segment Email Copy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Priority Refund / Dispute Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Churn / Cancellation Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Segment Email Copy": {
+      "main": [
+        [
+          {
+            "node": "Send Buyer Onboarding / VIP Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Buyer Onboarding / VIP Email": {
+      "main": [
+        [
+          {
+            "node": "High-Value / VIP Order?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High-Value / VIP Order?": {
+      "main": [
+        [
+          {
+            "node": "Send VIP Deal Alert (Owner)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Daily 08:00 Recap Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Sales Table for Daily Recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sales Table for Daily Recap": {
+      "main": [
+        [
+          {
+            "node": "Aggregate 24h Revenue Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate 24h Revenue Metrics": {
+      "main": [
+        [
+          {
+            "node": "Generate AI Executive Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI Executive Summary": {
+      "main": [
+        [
+          {
+            "node": "Merge AI Summary or Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI Summary or Fallback": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Executive Recap Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Format Error Diagnostics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Diagnostics": {
+      "main": [
+        [
+          {
+            "node": "Send Failure Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "author": "Kuraiya Defaton (Sanitized Revenue Ops Sample)"
+  }
+}

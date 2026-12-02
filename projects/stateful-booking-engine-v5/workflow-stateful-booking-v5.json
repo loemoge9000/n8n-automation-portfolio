@@ -1,0 +1,1874 @@
+{
+  "name": "Stateful Booking Engine V5 (Dual Telegram+Webhook + Anti-Self-Conflict + Cancel + CRM Contact/Deal)",
+  "description": "Dual-channel (Telegram + authenticated Webhook) stateful booking engine backed by PostgreSQL btree_gist exclusion constraints, idempotent self-conflict guard, soft /cancel without DELETE, and resilient HubSpot Contact + Deal sync.",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Dual Intake (Telegram + Webhook), Config & Validation\n- Entry: `Telegram Trigger` + `Webhook Trigger` (`POST /booking-intake`) -> `Workflow Config` (zero `$env`/`$vars`) -> `Normalize Input` -> `Upsert Session State`\n- **Perhatikan:** 🔴 Ganti kredensial lama di `Webhook Trigger` · 🟡 Isi `admin_chat_id` di `Workflow Config` · 🔴 Jangan rename `Workflow Config`, `Normalize Input`, `Upsert Session State`!",
+        "height": 900,
+        "width": 2520,
+        "color": 4
+      },
+      "id": "406134ca-a0f0-4b1a-a908-f7358ee710bf",
+      "name": "Sticky 1 — Dual Intake & Validation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Live /cancel Flow (Soft-Cancel Releases Lock)\n- `Cancel Active Booking` mengubah `status = 'cancelled'` (tanpa `DELETE`) sehingga `WHERE status <> 'cancelled'` langsung membebaskan slot.\n- **Perhatikan:** 🔴 Pertahankan `alwaysOutputData: true` di `Cancel Active Booking` agar pesan *\"No active booking found\"* tetap terkirim saat hasil kosong.",
+        "height": 460,
+        "width": 1160,
+        "color": 6
+      },
+      "id": "c105c73b-c752-466b-b4ca-9afb5a648fe1",
+      "name": "Sticky 2 — Live Cancel Flow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Happy Path — Atomic Lock & Resilient CRM Sync (Contact + Deal)\n- `Attempt Slot Lock` (`onError` -> Zona 4) -> HubSpot Contact & Deal -> `Mark Synced` (atau `Mark CRM Sync Failed` + `Alert Admin` tapi booking user TETAP dikonfirmasi).\n- **Perhatikan:** 🔴 Jangan rename `Attempt Slot Lock` / `Upsert CRM Contact` · 🟡 Uji live `associatedVids` & waspadai `retryOnFail: 3x` pada `Create CRM Deal` (risiko duplikat Deal).",
+        "height": 580,
+        "width": 1980,
+        "color": 5
+      },
+      "id": "b049e52d-8ccd-4e15-9fbd-5b33042f4c85",
+      "name": "Sticky 3 — Lock & Resilient CRM Sync",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Conflict Recovery — Self-Conflict Guard, 409 JSON & Telegram Buttons\n- Menangkap `23P01` / `no_overlapping_active_bookings` / `bookings_idempotency_key_key` -> cek kepemilikan (`Double-Tap` -> 200 idempotent) -> jika konflik asli, cari 3 slot kosong 14 hari ke depan (`409` JSON / tombol Telegram).\n- **Perhatikan:** 🔴 Pertahankan `alwaysOutputData: true` di `Check Self-Conflict` & `Query Alternative Slots`, serta jalur bawah `Alert Admin on System Error` -> `500`.",
+        "height": 1180,
+        "width": 2320,
+        "color": 3
+      },
+      "id": "06f93b7f-11cd-438b-84c3-50cadb48fda1",
+      "name": "Sticky 4 — Self-Conflict & Recovery",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "23490271-6c75-4aa9-8ad8-e25df4b1bb8b",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        64,
+        800
+      ],
+      "webhookId": "7425d4dc-7ad7-43ee-adad-2b1971151b08"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "booking-intake",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e84dd56a-3ed7-43f2-a38f-588cce6405d5",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        64,
+        1024
+      ],
+      "webhookId": "07675ee2-bf52-487d-9f72-bf9d0413f87a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-admin-chat",
+              "name": "admin_chat_id",
+              "value": "REPLACE_WITH_ADMIN_CHAT_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-resource",
+              "name": "default_resource_id",
+              "value": "default",
+              "type": "string"
+            },
+            {
+              "id": "cfg-service",
+              "name": "default_service_type",
+              "value": "consultation",
+              "type": "string"
+            },
+            {
+              "id": "cfg-duration",
+              "name": "slot_duration_min",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "cfg-start-hr",
+              "name": "work_start_hour_utc",
+              "value": 9,
+              "type": "number"
+            },
+            {
+              "id": "cfg-end-hr",
+              "name": "work_end_hour_utc",
+              "value": 17,
+              "type": "number"
+            },
+            {
+              "id": "cfg-deal-stage",
+              "name": "hubspot_deal_stage",
+              "value": "appointmentscheduled",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "0bbe4bcb-a600-47a2-b058-1c008bb71c96",
+      "name": "Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        320,
+        896
+      ],
+      "notes": "Green Zone: Edit admin_chat_id, UTC working hours, slot duration, default resource/service, and HubSpot deal stage here. Works on Community, Pro, and Cloud."
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst cfg = $('Workflow Config').first().json || {};\n\nconst isTelegram = Boolean(raw.message || raw.callback_query);\nconst channel = isTelegram ? 'telegram' : 'webhook';\nconst isCallback = Boolean(raw.callback_query);\n\nlet resourceId = String(cfg.default_resource_id || 'default');\nlet serviceType = String(cfg.default_service_type || 'consultation');\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n\nlet chatId = null;\nlet sessionKey = null;\nlet callbackQueryId = null;\nlet callbackMessageId = null;\nlet idempotencyKey = null;\nlet customerName = 'Guest';\nlet customerEmail = null;\nlet requestedStart = null;\nlet requestedEnd = null;\nlet action = 'book';\nlet cancelBookingId = null;\nlet slotValid = false;\nlet validationHint = 'To book, send: book | you@example.com | 2026-12-04T10:00:00Z | 2026-12-04T11:00:00Z (or /cancel to cancel your latest booking).';\n\nif (isTelegram) {\n  chatId = isCallback ? raw.callback_query?.message?.chat?.id : raw.message?.chat?.id;\n  if (!chatId) return [];\n  sessionKey = `tg:${chatId}`;\n  const from = isCallback ? raw.callback_query?.from : raw.message?.from;\n  customerName = [from?.first_name, from?.last_name].filter(Boolean).join(' ').trim() || 'Guest';\n\n  if (isCallback) {\n    callbackQueryId = String(raw.callback_query?.id || '');\n    callbackMessageId = raw.callback_query?.message?.message_id ?? null;\n    idempotencyKey = `tg_cb:${callbackQueryId}`;\n    const data = String(raw.callback_query?.data || '');\n    if (data.startsWith('slot|')) {\n      const parts = data.split('|');\n      const startSec = Number(parts[1]);\n      const durMin = Number(parts[2]);\n      if (Number.isInteger(startSec) && Number.isInteger(durMin) && durMin >= 15 && durMin <= 480) {\n        const startMs = startSec * 1000;\n        const endMs = startMs + durMin * 60 * 1000;\n        if (startMs <= Date.now()) {\n          validationHint = 'That slot button has already passed. Please send a new date and time.';\n        } else {\n          requestedStart = new Date(startMs).toISOString();\n          requestedEnd = new Date(endMs).toISOString();\n          slotValid = true;\n        }\n      } else {\n        validationHint = 'Invalid slot button payload. Please send a new booking request.';\n      }\n    }\n  } else if (typeof raw.message?.text === 'string') {\n    idempotencyKey = raw.update_id ? `tg_upd:${raw.update_id}` : `tg_msg:${chatId}:${raw.message.message_id}`;\n    const text = raw.message.text.trim();\n    if (/^\\/?cancel\\b/i.test(text)) {\n      action = 'cancel';\n      const idMatch = text.match(/\\d+/);\n      cancelBookingId = idMatch ? Number(idMatch[0]) : null;\n    } else {\n      const parts = text.split('|').map((s) => s.trim());\n      if (parts.length >= 4 && /^\\/?book$/i.test(parts[0])) {\n        const rawEmail = parts[1] || '';\n        const startMs = Date.parse(parts[2] || '');\n        const endMs = Date.parse(parts[3] || '');\n        const durMs = endMs - startMs;\n        if (!emailRegex.test(rawEmail)) {\n          validationHint = 'Invalid email address. Example: book | you@example.com | 2026-12-04T10:00:00Z | 2026-12-04T11:00:00Z';\n        } else if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {\n          customerEmail = rawEmail.toLowerCase();\n          validationHint = 'Invalid ISO-8601 timestamps. Example: 2026-12-04T10:00:00Z';\n        } else if (durMs < 15 * 60 * 1000 || durMs > 8 * 3600 * 1000) {\n          customerEmail = rawEmail.toLowerCase();\n          validationHint = 'Slot duration must be between 15 minutes and 8 hours.';\n        } else if (startMs <= Date.now()) {\n          customerEmail = rawEmail.toLowerCase();\n          validationHint = 'That time slot is in the past. Please choose an upcoming time.';\n        } else {\n          customerEmail = rawEmail.toLowerCase();\n          requestedStart = new Date(startMs).toISOString();\n          requestedEnd = new Date(endMs).toISOString();\n          slotValid = true;\n        }\n      }\n    }\n  }\n} else {\n  const body = (raw.body && typeof raw.body === 'object') ? raw.body : raw;\n  const headers = (raw.headers && typeof raw.headers === 'object') ? raw.headers : {};\n  const rawEmail = String(body.customer_email || body.email || '').trim().toLowerCase();\n  customerName = String(body.customer_name || body.name || 'Web Guest').trim() || 'Web Guest';\n  customerEmail = emailRegex.test(rawEmail) ? rawEmail : null;\n  resourceId = String(body.resource_id || resourceId).trim() || resourceId;\n  serviceType = String(body.service_type || serviceType).trim() || serviceType;\n  idempotencyKey = String(headers['idempotency-key'] || headers['Idempotency-Key'] || body.idempotency_key || '').trim() || null;\n  const rawSession = String(body.session_id || customerEmail || '').trim();\n  sessionKey = rawSession ? `wh:${rawSession}` : `wh:anon:${idempotencyKey || Date.now()}`;\n\n  if (String(body.action || '').toLowerCase() === 'cancel') {\n    action = 'cancel';\n    cancelBookingId = body.booking_id ? Number(body.booking_id) : null;\n  } else {\n    const startMs = Date.parse(String(body.requested_start || body.start || ''));\n    const endMs = Date.parse(String(body.requested_end || body.end || ''));\n    const durMs = endMs - startMs;\n    if (!customerEmail && !body.session_id) {\n      validationHint = 'Missing valid customer_email or existing session_id.';\n    } else if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {\n      validationHint = 'Invalid ISO-8601 requested_start / requested_end.';\n    } else if (durMs < 15 * 60 * 1000 || durMs > 8 * 3600 * 1000) {\n      validationHint = 'Slot duration must be between 15 minutes and 8 hours.';\n    } else if (startMs <= Date.now()) {\n      validationHint = 'Requested slot is in the past.';\n    } else {\n      requestedStart = new Date(startMs).toISOString();\n      requestedEnd = new Date(endMs).toISOString();\n      slotValid = true;\n    }\n  }\n}\n\nreturn [{\n  json: {\n    channel,\n    session_key: sessionKey,\n    chat_id: chatId,\n    is_callback: isCallback,\n    callback_query_id: callbackQueryId,\n    callback_message_id: callbackMessageId,\n    idempotency_key: idempotencyKey,\n    action,\n    cancel_booking_id: cancelBookingId,\n    customer_name: customerName,\n    customer_email: customerEmail,\n    service_type: serviceType,\n    resource_id: resourceId,\n    requested_start: requestedStart,\n    requested_end: requestedEnd,\n    slot_valid: slotValid,\n    validation_hint: validationHint\n  },\n  pairedItem: { item: 0 }\n}];"
+      },
+      "id": "1e546f9f-54b0-40c3-82ce-2103260d76ce",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        896
+      ],
+      "notes": "Why Code: Edit Fields (Set) + Switch — unifies Telegram message/callback_query and Webhook JSON bodies into one deterministic schema with idempotency_key, /cancel detection, and strict email/date/duration validation."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-cb",
+              "leftValue": "={{ $json.is_callback }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "43837257-7b69-411d-beaf-9a0cbe0c0ad4",
+      "name": "Is Telegram Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        848,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Normalize Input').first().json.callback_query_id }}",
+        "additionalFields": {
+          "text": "Checking slot availability..."
+        }
+      },
+      "id": "7bae2289-eb2b-4b6e-bf6a-4ae75160fe31",
+      "name": "Answer Callback Query",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        720
+      ],
+      "webhookId": "afd0597c-0584-458f-bebc-4e0fadb04575",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Normalize Input').first().json.chat_id }}",
+        "messageId": "={{ $('Normalize Input').first().json.callback_message_id }}",
+        "text": "Checking your selected slot...",
+        "additionalFields": {}
+      },
+      "id": "293f5f8c-6d15-4a5f-9c4b-b761a4488849",
+      "name": "Disable Stale Buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        720
+      ],
+      "webhookId": "3ced9d9b-fcab-439c-bab7-426447a1de1f",
+      "onError": "continueErrorOutput",
+      "notes": "Clears inline keyboard on the tapped message so users cannot scroll back and tap stale buttons later."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO booking_sessions (\n  session_key,\n  channel,\n  telegram_chat_id,\n  customer_name,\n  customer_email,\n  service_type,\n  resource_id,\n  step,\n  updated_at\n)\nVALUES ($1, $2, $3::bigint, $4, $5, $6, $7, 'intake', NOW())\nON CONFLICT (session_key) DO UPDATE SET\n  channel = EXCLUDED.channel,\n  telegram_chat_id = COALESCE(EXCLUDED.telegram_chat_id, booking_sessions.telegram_chat_id),\n  customer_name = COALESCE(NULLIF(EXCLUDED.customer_name, ''), booking_sessions.customer_name),\n  customer_email = COALESCE(NULLIF(EXCLUDED.customer_email, ''), booking_sessions.customer_email),\n  service_type = COALESCE(NULLIF(EXCLUDED.service_type, ''), booking_sessions.service_type),\n  resource_id = COALESCE(NULLIF(EXCLUDED.resource_id, ''), booking_sessions.resource_id),\n  updated_at = NOW()\nRETURNING session_key, channel, telegram_chat_id, customer_name, customer_email, service_type, resource_id, step;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalize Input').first().json.session_key, $('Normalize Input').first().json.channel, $('Normalize Input').first().json.chat_id, $('Normalize Input').first().json.customer_name, $('Normalize Input').first().json.customer_email, $('Normalize Input').first().json.service_type, $('Normalize Input').first().json.resource_id] }}"
+        }
+      },
+      "id": "6bd7a6d1-02a9-4156-9773-52e38fd5e63e",
+      "name": "Upsert Session State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1616,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-cancel",
+              "leftValue": "={{ $('Normalize Input').first().json.action }}",
+              "rightValue": "cancel",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "68528ff0-58cb-4641-afb3-55fa00dadf8e",
+      "name": "Is Cancel Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1888,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH target AS (\n  SELECT id\n  FROM bookings\n  WHERE session_key = $1\n    AND status = 'confirmed'\n    AND ($2::bigint IS NULL OR id = $2::bigint)\n  ORDER BY created_at DESC\n  LIMIT 1\n),\ncancelled AS (\n  UPDATE bookings\n  SET status = 'cancelled', cancelled_at = NOW()\n  WHERE id = (SELECT id FROM target)\n  RETURNING\n    id,\n    session_key,\n    telegram_chat_id,\n    to_char(lower(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_start_utc,\n    to_char(upper(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_end_utc\n)\nSELECT * FROM cancelled;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalize Input').first().json.session_key, $('Normalize Input').first().json.cancel_booking_id] }}"
+        }
+      },
+      "id": "56dc8146-29c5-4d82-b201-eaf6e94c6ded",
+      "name": "Cancel Active Booking",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2624,
+        208
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wh-cancel",
+              "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a3cd415-1445-44cb-aa68-699239e4f3f5",
+      "name": "Is Webhook (Cancel)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2928,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.id ? { status: 'cancelled', booking_id: $json.id, slot_start_utc: $json.slot_start_utc, slot_end_utc: $json.slot_end_utc, slot_released: true } : { status: 'not_found', message: 'No active confirmed booking found for this session.' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "3fcbf558-1b36-440a-8f06-fd2d91a7aca7",
+      "name": "Respond Webhook Cancelled",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3248,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Input').first().json.chat_id }}",
+        "text": "={{ $json.id ? 'Booking #' + $json.id + ' cancelled (' + $json.slot_start_utc + ' — ' + $json.slot_end_utc + ' UTC). The slot has been released immediately.' : 'No active booking found to cancel.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8f59d7e7-c59b-461f-a55f-768b84c1e96b",
+      "name": "Send Telegram Cancelled",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3248,
+        304
+      ],
+      "webhookId": "0c38227d-f784-4f25-8211-f77627e3f40f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-slot-valid",
+              "leftValue": "={{ $('Normalize Input').first().json.slot_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-email-present",
+              "leftValue": "={{ String($json.customer_email || '') }}",
+              "rightValue": "@",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4feefb9b-fd0f-4da8-a8eb-99f5ee33155c",
+      "name": "Is Request Ready to Lock?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2128,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wh-val",
+              "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4719a45f-c95d-4429-8d69-0b73382f92ab",
+      "name": "Is Webhook (Validation)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2128,
+        1216
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'validation_error', session_key: $('Normalize Input').first().json.session_key, message: !$('Upsert Session State').first().json.customer_email && $('Normalize Input').first().json.slot_valid ? 'Email is required before locking a slot.' : $('Normalize Input').first().json.validation_hint }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "58611d1c-8091-4aac-942f-b8b062bc6462",
+      "name": "Respond Webhook Validation (400)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2368,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Input').first().json.chat_id }}",
+        "text": "={{ !$('Upsert Session State').first().json.customer_email && $('Normalize Input').first().json.slot_valid ? 'We still need your email before locking that slot. Send: book | you@example.com | 2026-12-04T10:00:00Z | 2026-12-04T11:00:00Z' : $('Normalize Input').first().json.validation_hint }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bb6f99ee-894e-4f7d-b9ee-708629bddefd",
+      "name": "Send Validation Prompt",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2368,
+        1328
+      ],
+      "webhookId": "32aaf993-a6f1-4110-8db2-d113e0bcdd23"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO bookings (\n  session_key,\n  channel,\n  telegram_chat_id,\n  idempotency_key,\n  customer_name,\n  customer_email,\n  service_type,\n  resource_id,\n  slot,\n  status,\n  crm_sync_status\n)\nVALUES (\n  $1,\n  $2,\n  $3::bigint,\n  $4,\n  $5,\n  $6,\n  $7,\n  $8,\n  tstzrange($9::timestamptz, $10::timestamptz, '[)'),\n  'confirmed',\n  'pending'\n)\nRETURNING\n  id,\n  session_key,\n  channel,\n  telegram_chat_id,\n  customer_name,\n  customer_email,\n  service_type,\n  resource_id,\n  to_char(lower(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_start_utc,\n  to_char(upper(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_end_utc;",
+        "options": {
+          "queryReplacement": "={{ [$json.session_key, $json.channel, $json.telegram_chat_id, $('Normalize Input').first().json.idempotency_key, $json.customer_name, $json.customer_email, $json.service_type, $json.resource_id, $('Normalize Input').first().json.requested_start, $('Normalize Input').first().json.requested_end] }}"
+        }
+      },
+      "id": "2d4e2419-04ba-46ee-9983-f55104c453ce",
+      "name": "Attempt Slot Lock",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2624,
+        816
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $json.customer_email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.customer_name }}"
+        },
+        "options": {}
+      },
+      "id": "0701b9d3-3f9b-4da3-9b98-5cf757d5af00",
+      "name": "Upsert CRM Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        2896,
+        640
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "stage": "={{ $('Workflow Config').first().json.hubspot_deal_stage }}",
+        "additionalFields": {
+          "associatedVids": [
+            "={{ String($json.vid ?? $json.id) }}"
+          ],
+          "dealName": "={{ 'Booking #' + $('Attempt Slot Lock').first().json.id + ' — ' + $('Attempt Slot Lock').first().json.customer_name }}"
+        }
+      },
+      "id": "9a4c201f-f1a8-4835-ab30-08ceece405ce",
+      "name": "Create CRM Deal",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        3184,
+        560
+      ],
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH synced AS (\n  UPDATE bookings\n  SET crm_contact_id = $1, crm_deal_id = $2, crm_sync_status = 'synced', crm_synced_at = NOW(), crm_last_error = NULL\n  WHERE id = $3::bigint\n  RETURNING\n    id,\n    session_key,\n    channel,\n    telegram_chat_id,\n    crm_contact_id,\n    crm_deal_id,\n    to_char(lower(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_start_utc,\n    to_char(upper(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_end_utc\n)\nUPDATE booking_sessions\nSET step = 'confirmed', updated_at = NOW()\nWHERE session_key = (SELECT session_key FROM synced)\nRETURNING\n  (SELECT id FROM synced) AS booking_id,\n  (SELECT channel FROM synced) AS channel,\n  (SELECT telegram_chat_id FROM synced) AS telegram_chat_id,\n  (SELECT crm_contact_id FROM synced) AS crm_contact_id,\n  (SELECT crm_deal_id FROM synced) AS crm_deal_id,\n  (SELECT slot_start_utc FROM synced) AS slot_start_utc,\n  (SELECT slot_end_utc FROM synced) AS slot_end_utc;",
+        "options": {
+          "queryReplacement": "={{ [String($('Upsert CRM Contact').first().json.vid ?? $('Upsert CRM Contact').first().json.id ?? 'synced'), String($json.dealId ?? $json.id ?? 'created'), $('Attempt Slot Lock').first().json.id] }}"
+        }
+      },
+      "id": "56f163b8-0b45-4477-880d-74169015b565",
+      "name": "Mark Synced & Confirm State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3488,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH marked AS (\n  UPDATE bookings\n  SET crm_sync_status = 'failed', crm_last_error = LEFT($1, 500)\n  WHERE id = $2::bigint\n  RETURNING\n    id,\n    session_key,\n    channel,\n    telegram_chat_id,\n    to_char(lower(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_start_utc,\n    to_char(upper(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_end_utc\n)\nUPDATE booking_sessions\nSET step = 'confirmed', updated_at = NOW()\nWHERE session_key = (SELECT session_key FROM marked)\nRETURNING\n  (SELECT id FROM marked) AS booking_id,\n  (SELECT channel FROM marked) AS channel,\n  (SELECT telegram_chat_id FROM marked) AS telegram_chat_id,\n  (SELECT slot_start_utc FROM marked) AS slot_start_utc,\n  (SELECT slot_end_utc FROM marked) AS slot_end_utc;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.error || $json), $('Attempt Slot Lock').first().json.id] }}"
+        }
+      },
+      "id": "4eae43f2-1c8e-4de3-b0af-8bfaf6ba890b",
+      "name": "Mark CRM Sync Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3488,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Workflow Config').first().json.admin_chat_id }}",
+        "text": "={{ '[CRM SYNC PENDING] Booking #' + $json.booking_id + ' locked in Postgres, but HubSpot Contact/Deal sync failed after 3 retries.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9ab242a5-fcd8-47d7-b40d-7ef5559871f7",
+      "name": "Alert Admin on CRM Fail",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3760,
+        816
+      ],
+      "webhookId": "2aeb9a82-b55e-441f-883f-0a85f162b743",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wh-ok",
+              "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e95d339d-9462-40a8-9794-9e5852885c93",
+      "name": "Is Webhook (Confirm)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4016,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'confirmed', booking_id: $('Attempt Slot Lock').first().json.id, slot_start_utc: $('Attempt Slot Lock').first().json.slot_start_utc, slot_end_utc: $('Attempt Slot Lock').first().json.slot_end_utc }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "45852309-82bc-4b17-81e2-cf579548f4ed",
+      "name": "Respond Webhook Confirmed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4304,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Attempt Slot Lock').first().json.telegram_chat_id }}",
+        "text": "={{ 'Booking confirmed! (#' + $('Attempt Slot Lock').first().json.id + ')\\nSlot: ' + $('Attempt Slot Lock').first().json.slot_start_utc + ' — ' + $('Attempt Slot Lock').first().json.slot_end_utc + ' UTC\\nSend /cancel anytime to release this slot.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7aa127b4-955d-47e9-9460-64e906ba8430",
+      "name": "Send Booking Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4304,
+        784
+      ],
+      "webhookId": "9a8d7e7f-f839-4ba2-90f1-368365c42476"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-constraint",
+              "leftValue": "={{ JSON.stringify($json) }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "no_overlapping_active_bookings"
+            },
+            {
+              "id": "cond-23p01",
+              "leftValue": "={{ JSON.stringify($json) }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "23P01"
+            },
+            {
+              "id": "cond-23505-code",
+              "leftValue": "={{ JSON.stringify($json) }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "23505"
+            },
+            {
+              "id": "cond-23505",
+              "leftValue": "={{ JSON.stringify($json) }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "bookings_idempotency_key_key"
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "71d53471-3537-4756-8768-720d318bf4cb",
+      "name": "Is Slot or Idempotency Conflict?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2624,
+        1408
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  id AS booking_id,\n  session_key,\n  telegram_chat_id,\n  to_char(lower(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_start_utc,\n  to_char(upper(slot) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS slot_end_utc\nFROM bookings\nWHERE status <> 'cancelled'\n  AND (\n    ($1::text IS NOT NULL AND idempotency_key = $1)\n    OR (\n      session_key = $2\n      AND resource_id = $3\n      AND slot = tstzrange($4::timestamptz, $5::timestamptz, '[)')\n    )\n  )\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalize Input').first().json.idempotency_key, $('Upsert Session State').first().json.session_key, $('Upsert Session State').first().json.resource_id, $('Normalize Input').first().json.requested_start, $('Normalize Input').first().json.requested_end] }}"
+        }
+      },
+      "id": "cd0c78b8-49e9-44fe-8b98-5e5b7fe0489d",
+      "name": "Check Self-Conflict (Idempotency)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2896,
+        1296
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-self",
+              "leftValue": "={{ Boolean($json.booking_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6172471d-aec6-4708-830c-c0063e5b1754",
+      "name": "Is Self-Conflict (Double-Tap)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3184,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wh-self",
+              "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f0af91bc-b3f0-4b72-98ed-e20db2b0fb89",
+      "name": "Is Webhook (Self-Conflict)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3488,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'confirmed', idempotent_replay: true, booking_id: $json.booking_id, slot_start_utc: $json.slot_start_utc, slot_end_utc: $json.slot_end_utc }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "ca8d4bd6-3ddf-4631-bed3-56d91e74d02c",
+      "name": "Respond Webhook Idempotent (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3776,
+        1136
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Input').first().json.chat_id }}",
+        "text": "={{ 'You already hold this booking! (#' + $json.booking_id + ')\\nSlot: ' + $json.slot_start_utc + ' — ' + $json.slot_end_utc + ' UTC' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ce3608cf-599c-4802-93f1-2c31dd76517f",
+      "name": "Send Idempotent Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3776,
+        1328
+      ],
+      "webhookId": "ff9833cf-beea-48a0-98bd-541e348aba32"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH mark_recovery AS (\n  UPDATE booking_sessions\n  SET step = 'awaiting_alternative_slot', updated_at = NOW()\n  WHERE session_key = $6\n),\nbounds AS (\n  SELECT\n    GREATEST(date_trunc('day', $1::timestamptz AT TIME ZONE 'UTC'), date_trunc('day', NOW() AT TIME ZONE 'UTC')) AS start_day_utc,\n    $3::int AS start_hour,\n    $4::int AS end_hour,\n    $5::int AS dur_min\n),\ncandidate_slots AS (\n  SELECT\n    (gs AT TIME ZONE 'UTC') AS slot_start,\n    (gs AT TIME ZONE 'UTC') + make_interval(mins => b.dur_min) AS slot_end,\n    b.dur_min\n  FROM bounds b\n  CROSS JOIN LATERAL generate_series(\n    b.start_day_utc + make_interval(hours => b.start_hour),\n    b.start_day_utc + INTERVAL '14 days' + make_interval(hours => b.end_hour) - make_interval(mins => b.dur_min),\n    make_interval(mins => b.dur_min)\n  ) AS gs\n  WHERE EXTRACT(HOUR FROM gs) >= b.start_hour\n    AND (EXTRACT(HOUR FROM gs) * 60 + EXTRACT(MINUTE FROM gs) + b.dur_min) <= (b.end_hour * 60)\n    AND (gs AT TIME ZONE 'UTC') > NOW()\n)\nSELECT\n  to_char(c.slot_start AT TIME ZONE 'UTC', 'Mon DD · HH24:MI') || '–' || to_char(c.slot_end AT TIME ZONE 'UTC', 'HH24:MI') || ' UTC' AS slot_label,\n  to_char(c.slot_start AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS slot_start_iso,\n  to_char(c.slot_end AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS slot_end_iso,\n  'slot|' || EXTRACT(EPOCH FROM c.slot_start)::bigint::text || '|' || c.dur_min::text AS callback_data\nFROM candidate_slots c\nWHERE NOT EXISTS (\n  SELECT 1 FROM bookings bk\n  WHERE bk.resource_id = $2\n    AND bk.status <> 'cancelled'\n    AND bk.slot && tstzrange(c.slot_start, c.slot_end, '[)')\n)\nORDER BY c.slot_start ASC\nLIMIT 3;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalize Input').first().json.requested_start, $('Upsert Session State').first().json.resource_id, $('Workflow Config').first().json.work_start_hour_utc, $('Workflow Config').first().json.work_end_hour_utc, $('Workflow Config').first().json.slot_duration_min, $('Upsert Session State').first().json.session_key] }}"
+        }
+      },
+      "id": "b7ee04a5-fc4c-4e5f-818e-2a7232282544",
+      "name": "Query Alternative Slots",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3488,
+        1584
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all()\n  .map((i) => i.json)\n  .filter((r) => r && typeof r.slot_label === 'string' && typeof r.callback_data === 'string');\n\nconst session = $('Upsert Session State').first().json;\n\nreturn [{\n  json: {\n    channel: session.channel,\n    session_key: session.session_key,\n    chat_id: session.telegram_chat_id,\n    slot_count: rows.length,\n    alternatives: rows.map((r) => ({\n      label: r.slot_label,\n      start: r.slot_start_iso,\n      end: r.slot_end_iso\n    })),\n    s0_label: rows[0]?.slot_label || '',\n    s0_data: rows[0]?.callback_data || '',\n    s1_label: rows[1]?.slot_label || '',\n    s1_data: rows[1]?.callback_data || '',\n    s2_label: rows[2]?.slot_label || '',\n    s2_data: rows[2]?.callback_data || ''\n  },\n  pairedItem: { item: 0 }\n}];"
+      },
+      "id": "cfbfbf52-1c0e-476e-bae8-160c87b35caa",
+      "name": "Aggregate Open Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        1584
+      ],
+      "notes": "Why Code: Aggregate + Edit Fields — filters empty alwaysOutputData rows and builds both a clean Webhook alternatives[] array and indexed Telegram button fields."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wh-conflict",
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "047efe26-2102-4e6b-aa6c-1cc47efe95fc",
+      "name": "Is Webhook (Conflict)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4048,
+        1584
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'slot_taken', session_key: $json.session_key, details_preserved: true, alternatives: $json.alternatives }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "1c78d994-7abf-45c9-aa18-4c7bfe6c566b",
+      "name": "Respond Webhook Conflict (409)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4336,
+        1408
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-3",
+                    "leftValue": "={{ $json.slot_count }}",
+                    "rightValue": 3,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "3_slots"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-2",
+                    "leftValue": "={{ $json.slot_count }}",
+                    "rightValue": 2,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "2_slots"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-1",
+                    "leftValue": "={{ $json.slot_count }}",
+                    "rightValue": 1,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "1_slot"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "47402f74-df10-43ed-8687-ace68211eb66",
+      "name": "Route by Open Slot Count",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        4336,
+        1696
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "That slot was just taken — your details are saved. Pick an open slot below:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.s0_label }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.s0_data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.s1_label }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.s1_data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.s2_label }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.s2_data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ebb0ca8d-28d8-4046-bf5a-33ce648a5b8b",
+      "name": "Send 3 Alternative Slots",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4640,
+        1504
+      ],
+      "webhookId": "e7084177-59d3-4334-90f3-d0eb925aa9ce"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "That slot was just taken — your details are saved. Pick an open slot below:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.s0_label }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.s0_data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.s1_label }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.s1_data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "675788d3-0fa1-4495-89e6-5b72afa1ba54",
+      "name": "Send 2 Alternative Slots",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4640,
+        1696
+      ],
+      "webhookId": "5579cd17-5f6d-4d54-bb77-60988e568422"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "That slot was just taken — your details are saved. Pick the next open slot below:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.s0_label }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.s0_data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "435e7531-4e4a-4996-a4cb-7e8e741afe9f",
+      "name": "Send 1 Alternative Slot",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4640,
+        1904
+      ],
+      "webhookId": "e68783da-3123-40ad-b251-57bc1393b8b3"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "That slot was just taken and no open slots remain in the next 14 days. Your details are saved — please send another date.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6c205572-1118-4cef-a033-47edbae93815",
+      "name": "Send No Open Slots Notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4640,
+        2096
+      ],
+      "webhookId": "b1f8d2a2-c7f2-44e6-9951-680976b44f49"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Workflow Config').first().json.admin_chat_id }}",
+        "text": "={{ '[ALERT] Non-conflict DB error in Booking Bot:\\n' + JSON.stringify($json.error || $json) }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9cb401fa-0f0b-4f62-9bf6-a5ee59d4962c",
+      "name": "Alert Admin on System Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2896,
+        1888
+      ],
+      "webhookId": "3125b12e-3ae4-4ca2-92c0-9d27da9c912c",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wh-err",
+              "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e14773bd-07ac-4c58-9549-c1d77c27394e",
+      "name": "Is Webhook (Error)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3184,
+        1888
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'temporary_error', message: 'Temporary system error while checking slot availability. Please retry shortly.' }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "361750b4-f8ea-4d8d-b00f-685473155e72",
+      "name": "Respond Webhook Error (500)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3488,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Input').first().json.chat_id }}",
+        "text": "We hit a temporary system error while checking your slot. Your details are saved — please try again in a moment.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0361dab5-f06c-4d49-bdd6-33e80b47277d",
+      "name": "Send User Temporary Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3488,
+        2016
+      ],
+      "webhookId": "ff7d69e0-e1e3-4293-9334-33867bf6e9ae"
+    },
+    {
+      "id": "6398155a-2686-47b3-94cf-5fa7cbe85c86",
+      "name": "Sticky 0A — START HERE & Setup 4 Langkah",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "## 🧭 START HERE — Panduan Cepat & Setup Wajib (4 Langkah)\n1. **Jalankan SQL Schema di PostgreSQL** (`btree_gist`, tabel `booking_sessions` & `bookings` + constraint `no_overlapping_active_bookings`).\n2. **Pasang 4 Kredensial** (klik node terkait -> menu *Credentials*):\n   - **Telegram API** (`@BotFather`): pasang di `Telegram Trigger` + 12 node Telegram.\n   - **Postgres**: pasang di 7 node Postgres (`Upsert Session State`, `Cancel Active Booking`, `Attempt Slot Lock`, `Mark Synced`, `Mark CRM Sync Failed`, `Check Self-Conflict`, `Query Alternative Slots`).\n   - **HubSpot App Token**: pasang di `Upsert CRM Contact` & `Create CRM Deal`.\n   - **Webhook Header Auth**: GANTI kredensial lama di `Webhook Trigger` jadi token khusus booking!\n3. **Edit `Workflow Config` (Zona Hijau/Kuning):** ganti `admin_chat_id` dari `REPLACE_WITH_ADMIN_CHAT_ID` ke Chat ID Telegram admin, cek jam kerja UTC (`9–17`), durasi (`60`), dan `hubspot_deal_stage`.\n4. **Pasang Error Workflow Global (Audit R03):** buka *Workflow Settings (⚙️) -> Error Workflow* lalu pilih workflow notifikasi error agar kegagalan Postgres tidak mati senyap.\n\n**Legenda Zona Kanvas:** 🟢 Aman Diubah · 🟡 Sensitif (Uji Dulu) · 🔴 Jantung Mesin (Jangan Ubah Sembarangan)",
+        "height": 560,
+        "width": 1240
+      }
+    },
+    {
+      "id": "e27a8386-b0f6-4e54-a816-3182a739d573",
+      "name": "Sticky 0B — DIMANA HARUS PERHATIKAN (Hasil Audit)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        0
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## ⚠️ DIMANA HARUS PERHATIKAN — Titik Kritis Hasil Audit X-Ray\n- 🔴 **Kredensial Lokal di `Webhook Trigger`:** ganti kredensial lama (`WhatsApp token`) ke Header Auth khusus booking sebelum publish! (Versi ekspor GitHub sudah disanitasi.)\n- 🔴 **5 Nama Node Terkunci Rumus `$('...')` (JANGAN RENAME 1 HURUF PUN!):**\n  `Workflow Config` · `Normalize Input` · `Upsert Session State` · `Attempt Slot Lock` · `Upsert CRM Contact`\n- ✅ **Sudah Diperbaiki di V5.1:** `Create CRM Deal.associatedVids` kini bertipe array (`string[]`), `retryOnFail` dimatikan untuk cegah Deal duplikat, `Is Slot or Idempotency Conflict?` menangkap kode `23505`, `Normalize Input` mendukung `body.resource_id`/`service_type` & menghindari tabrakan `wh:anonymous`, serta `Error Trigger` global terpasang di Zona 5.\n- 🟡 **Wajib Uji Live (`🧪`):** Hubungkan 4 kredensial + jalankan `schema.sql` bersih + uji 1x booking, 1x conflict (409), 1x double-tap, & 1x `/cancel`.",
+        "height": 560,
+        "width": 1240
+      }
+    },
+    {
+      "id": "8653e010-573b-462c-aee3-267b2dccfd46",
+      "name": "Sticky 0C — Zona Hijau/Kuning/Merah & Kotak P3K",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3760,
+        0
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 🚦 Zona Edit Klien & 🩺 Kotak P3K Cepat\n- 🟢 **ZONA HIJAU (Aman Diubah):** teks statis pesan Telegram (di luar `{{ ... }}`), serta isi nilai bisnis di `Workflow Config` (`slot_duration_min`, `work_start_hour_utc`, `work_end_hour_utc`, `default_service_type`).\n- 🟡 **ZONA KUNING (Hati-Hati):** `admin_chat_id`, `hubspot_deal_stage`, aturan kondisi `IF`/`Switch`, dan nama kolom tabel Postgres (harus sinkron dengan SQL).\n- 🔴 **ZONA MERAH (Dilarang Diubah Sembarangan):** 5 nama node terkunci rumus, kode `Normalize Input` & `Aggregate Open Slots`, SQL `$1..$10` (`queryReplacement`), flag `alwaysOutputData: true` (3 query), dan kabel error `main[1]`.\n- 🩺 **P3K Cepat:**\n  - *Webhook tidak merespons / 401:* cek header auth & pastikan workflow **Active** (pakai Production URL).\n  - *Slot penuh tapi bot diam:* pastikan `alwaysOutputData: true` tetap ON di `Query Alternative Slots`.\n  - *Double-tap malah muncul Conflict:* cek `Check Self-Conflict` (`alwaysOutputData: true`) & constraint `bookings_idempotency_key_key`.",
+        "height": 440,
+        "width": 1120
+      }
+    },
+    {
+      "id": "ef073e40-82a4-47a4-a6b3-30d62b1a9d32",
+      "name": "Sticky 5 — Global Error Safety Net",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        1552
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## 5. Global Error Safety Net (Error Trigger)\n- Menangkap kegagalan tak terduga (mis. koneksi Postgres putus di luar `Attempt Slot Lock`) agar tidak mati senyap.\n- **Perhatikan:** 🟡 Isi `Chat ID` di `Alert Admin on Unhandled Error` (sama dengan `admin_chat_id` di `Workflow Config`) + pasang kredensial Telegram API.",
+        "height": 380,
+        "width": 840
+      }
+    },
+    {
+      "id": "b9a8f39e-c0ce-49e6-810d-92593e2b80b6",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        128,
+        1728
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3e2be2a5-0086-41dd-a964-2e81ed7deeec",
+      "name": "Alert Admin on Unhandled Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        1728
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "chatId": "REPLACE_WITH_ADMIN_CHAT_ID",
+        "text": "={{ '[UNHANDLED ERROR] Workflow: ' + ($json.workflow?.name || 'Booking Engine V5') + '\\nNode: ' + ($json.execution?.lastNodeExecuted || 'unknown') + '\\nError: ' + ($json.execution?.error?.message || 'Unknown error') }}"
+      },
+      "webhookId": "56a964a3-bfd3-4241-b5b9-5b650ab1803c"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Is Telegram Callback?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Telegram Callback?": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upsert Session State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback Query": {
+      "main": [
+        [
+          {
+            "node": "Disable Stale Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Disable Stale Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disable Stale Buttons": {
+      "main": [
+        [
+          {
+            "node": "Upsert Session State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upsert Session State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Session State": {
+      "main": [
+        [
+          {
+            "node": "Is Cancel Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Cancel Request?": {
+      "main": [
+        [
+          {
+            "node": "Cancel Active Booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Request Ready to Lock?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel Active Booking": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook (Cancel)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook (Cancel)?": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook Cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Telegram Cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Ready to Lock?": {
+      "main": [
+        [
+          {
+            "node": "Attempt Slot Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Webhook (Validation)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook (Validation)?": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook Validation (400)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Validation Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attempt Slot Lock": {
+      "main": [
+        [
+          {
+            "node": "Upsert CRM Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Slot or Idempotency Conflict?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert CRM Contact": {
+      "main": [
+        [
+          {
+            "node": "Create CRM Deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark CRM Sync Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create CRM Deal": {
+      "main": [
+        [
+          {
+            "node": "Mark Synced & Confirm State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark CRM Sync Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Synced & Confirm State": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook (Confirm)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark CRM Sync Failed": {
+      "main": [
+        [
+          {
+            "node": "Alert Admin on CRM Fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Admin on CRM Fail": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook (Confirm)?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Webhook (Confirm)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook (Confirm)?": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Booking Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Slot or Idempotency Conflict?": {
+      "main": [
+        [
+          {
+            "node": "Check Self-Conflict (Idempotency)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on System Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Self-Conflict (Idempotency)": {
+      "main": [
+        [
+          {
+            "node": "Is Self-Conflict (Double-Tap)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Self-Conflict (Double-Tap)?": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook (Self-Conflict)?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Query Alternative Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook (Self-Conflict)?": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook Idempotent (200)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Idempotent Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Alternative Slots": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Open Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Open Slots": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook (Conflict)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook (Conflict)?": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook Conflict (409)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route by Open Slot Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Open Slot Count": {
+      "main": [
+        [
+          {
+            "node": "Send 3 Alternative Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send 2 Alternative Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send 1 Alternative Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send No Open Slots Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Admin on System Error": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook (Error)?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Webhook (Error)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook (Error)?": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook Error (500)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send User Temporary Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Alert Admin on Unhandled Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false
+}
